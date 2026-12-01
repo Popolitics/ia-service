@@ -4,3 +4,4 @@ __pycache__/
 # produits par rag-ingest
 silver/
 index_bm25/
+docs
