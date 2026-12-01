@@ -3,6 +3,7 @@ name: Build and Push RAG Backend to GHCR
 on:
   push:
     branches:
+      - dev
       - main
     paths:
       - 'src/**'
@@ -11,6 +12,9 @@ on:
       - 'pyproject.toml'
       - '.github/workflows/deploy.yml'
   pull_request:
+    branches:
+      - dev
+      - main
 
 concurrency:
   group: deploy-rag-backend-${{ github.ref }}
@@ -28,18 +32,32 @@ jobs:
 
     steps:
       - name: Checkout du code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
+
+      - name: Déterminer l'environnement cible
+        if: github.event_name == 'push'
+        id: env
+        shell: bash
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "target=prod" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref_name }}" = "dev" ]; then
+            echo "target=dev" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Branche non gérée : ${{ github.ref_name }}"
+            exit 1
+          fi
 
       - name: Connexion à GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Configuration de Docker Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        uses: docker/setup-buildx-action@v3
 
       - name: Préparer le nom de l'image
         id: image
@@ -48,7 +66,7 @@ jobs:
           echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Build et publication de l'image
-        uses: docker/build-push-action@v6 # v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
@@ -57,7 +75,7 @@ jobs:
 
       - name: Checkout du dépôt infra
         if: github.event_name == 'push'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@v4
         with:
           repository: Popolitics/infra
           token: ${{ secrets.INFRA_REPO_TOKEN }}
@@ -65,39 +83,41 @@ jobs:
           ref: main
           persist-credentials: true
 
-      - name: Mettre à jour RAG Backend DEV et PROD
+      - name: Mettre à jour l'overlay cible (${{ steps.env.outputs.target }})
         if: github.event_name == 'push'
         shell: bash
         env:
+          ENVIRONMENT: ${{ steps.env.outputs.target }}
           IMAGE_NAME: ${{ steps.image.outputs.name }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
           cd infra
 
-          for ENVIRONMENT in dev prod; do
-            FILE="k8s/overlays/${ENVIRONMENT}/rag_backend/kustomization.yaml"
+          FILE="k8s/overlays/${ENVIRONMENT}/rag_backend/kustomization.yaml"
 
-            if [ ! -f "$FILE" ]; then
-              echo "::error::Fichier introuvable : $FILE"
-              exit 1
-            fi
+          if [ ! -f "$FILE" ]; then
+            echo "::error::Fichier introuvable : $FILE"
+            exit 1
+          fi
 
-            if ! IMAGE_NAME="$IMAGE_NAME" \
-              yq eval '.images[] | select(.name == strenv(IMAGE_NAME))' "$FILE" | grep -q 'name:'; then
-              echo "::error::Image $IMAGE_NAME introuvable dans $FILE"
-              exit 1
-            fi
+          if ! IMAGE_NAME="$IMAGE_NAME" \
+            yq eval '.images[] | select(.name == strenv(IMAGE_NAME))' "$FILE" | grep -q 'name:'; then
+            echo "::error::Image $IMAGE_NAME introuvable dans $FILE"
+            exit 1
+          fi
 
-            IMAGE_NAME="$IMAGE_NAME" \
-            IMAGE_TAG="$IMAGE_TAG" \
-            yq eval -i '(.images[] | select(.name == strenv(IMAGE_NAME))).newTag = strenv(IMAGE_TAG)' "$FILE"
-          done
+          IMAGE_NAME="$IMAGE_NAME" \
+          IMAGE_TAG="$IMAGE_TAG" \
+          yq eval -i '(.images[] | select(.name == strenv(IMAGE_NAME))).newTag = strenv(IMAGE_TAG)' "$FILE"
+
+          echo "Overlay $ENVIRONMENT mis à jour avec le tag : $IMAGE_TAG"
 
       - name: Commit et push vers infra/main
         if: github.event_name == 'push'
         shell: bash
         env:
+          ENVIRONMENT: ${{ steps.env.outputs.target }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -106,14 +126,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add \
-            k8s/overlays/dev/rag_backend/kustomization.yaml \
-            k8s/overlays/prod/rag_backend/kustomization.yaml
+          git add "k8s/overlays/${ENVIRONMENT}/rag_backend/kustomization.yaml"
 
           if git diff --cached --quiet; then
             echo "Aucun changement détecté."
             exit 0
           fi
 
-          git commit -m "chore(rag-backend): update DEV and PROD image to ${IMAGE_TAG}"
+          git commit -m "chore(rag-backend): update ${ENVIRONMENT} image to ${IMAGE_TAG}"
           git push origin HEAD:main
