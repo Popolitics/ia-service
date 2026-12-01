@@ -17,7 +17,7 @@ on:
       - main
 
 concurrency:
-  group: deploy-rag-backend-${{ github.ref }}
+  group: deploy-ia-backend-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           cd infra
 
-          FILE="k8s/overlays/${ENVIRONMENT}/rag_backend/kustomization.yaml"
+          FILE="k8s/overlays/${ENVIRONMENT}/ia_back_service/kustomization.yaml"
 
           if [ ! -f "$FILE" ]; then
             echo "::error::Fichier introuvable : $FILE"
@@ -126,12 +126,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add "k8s/overlays/${ENVIRONMENT}/rag_backend/kustomization.yaml"
+          git add "k8s/overlays/${ENVIRONMENT}/ia_back_service/kustomization.yaml"
 
           if git diff --cached --quiet; then
             echo "Aucun changement détecté."
             exit 0
           fi
 
-          git commit -m "chore(rag-backend): update ${ENVIRONMENT} image to ${IMAGE_TAG}"
+          git commit -m "chore(ia-backend-service): update ${ENVIRONMENT} image to ${IMAGE_TAG}"
           git push origin HEAD:main
