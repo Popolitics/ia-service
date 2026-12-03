@@ -8,4 +8,22 @@ dependencies = [
     "django-environ>=0.14.0",
     "djangorestframework>=3.18.1",
     "djangorestframework-simplejwt>=5.5.1",
+    "gunicorn>=27.0.1",
+    "psycopg2-binary>=2.9.13",
+    "rag-an",
 ]
+
+[tool.uv.workspace]
+members = [
+    "rag-an",
+]
+
+[tool.uv.sources]
+rag-an = { workspace = true, editable = true }
+# Sous Linux (image Docker, serveur sans GPU) : torch CPU, sans les ~3 Go de librairies CUDA.
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
