@@ -15,7 +15,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.18 /uv /uvx /bin/
 # Dépendances seules 
 COPY pyproject.toml uv.lock .python-version ./
 COPY rag-an/pyproject.toml rag-an/.python-version ./rag-an/
-RUN uv sync --frozen --no-cache --no-dev --no-install-workspace
+RUN uv sync --frozen --no-cache --no-dev --no-build --no-install-workspace
 
 # Code source
 COPY rag-an/rag_an/ ./rag-an/rag_an/
@@ -24,8 +24,9 @@ COPY analysis/ ./analysis/
 COPY config/ ./config/
 COPY manage.py ./
 
-# Installe rag-an et ses dépendances (y compris celles du workspace)
-RUN uv sync --frozen --no-cache --no-dev
+# Installe rag-an (commandes rag-ingest / rag-chat incluses)
+# --no-build : uniquement des wheels, aucun script setup.py exécuté (les membres du workspace restent autorisés)
+RUN uv sync --frozen --no-cache --no-dev --no-build
 
 EXPOSE 8000
 
