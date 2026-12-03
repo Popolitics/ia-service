@@ -6,10 +6,17 @@ on:
       - dev
       - main
     paths:
-      - 'src/**'
-      - 'Dockerfile'
-      - 'requirements.txt'
+      - 'analysis/**'
+      - 'config/**'
+      - 'rag-an/rag_an/**'
+      - 'rag-an/pyproject.toml'
+      - 'manage.py'
       - 'pyproject.toml'
+      - 'uv.lock'
+      - '.python-version'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-entrypoint.sh'
       - '.github/workflows/deploy.yml'
   pull_request:
     branches:
@@ -32,7 +39,7 @@ jobs:
 
     steps:
       - name: Checkout du code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Déterminer l'environnement cible
         if: github.event_name == 'push'
@@ -50,14 +57,14 @@ jobs:
 
       - name: Connexion à GHCR
         if: github.event_name == 'push'
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Configuration de Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Préparer le nom de l'image
         id: image
@@ -66,16 +73,19 @@ jobs:
           echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Build et publication de l'image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: ${{ github.event_name == 'push' }}
           tags: |
             ${{ steps.image.outputs.name }}:${{ github.sha }}
+          # Cache des couches (dépendances, torch) entre deux runs : évite ~10 min de build à chaque fois
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Checkout du dépôt infra
         if: github.event_name == 'push'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: Popolitics/infra
           token: ${{ secrets.INFRA_REPO_TOKEN }}
