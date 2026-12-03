@@ -5,3 +5,4 @@ __pycache__/
 silver/
 index_bm25/
 docs
+docs-test/
